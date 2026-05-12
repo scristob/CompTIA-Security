@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generador de Test</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f4f6f8;margin:0;padding:0;color:#222}
+.app{width:100%;display:grid;grid-template-columns:240px 1fr;gap:0;min-height:100vh}
+.sidebar{background:#0f172a;color:#fff;border-radius:14px;padding:18px;box-shadow:0 8px 25px rgba(0,0,0,.12)}
+.brand{font-size:20px;font-weight:700;margin:0 0 16px}
+.menu-btn{width:100%;text-align:left;border:none;background:#1e293b;color:#fff;padding:12px;border-radius:10px;cursor:pointer;margin-bottom:10px;font-size:15px}
+.menu-btn.active{background:#2563eb}
+.menu-btn:hover{background:#334155}
+.panel{background:#fff;padding:24px;box-shadow:0 8px 25px rgba(0,0,0,.08)}
+h2{margin-top:0}
+input[type='file']{display:block;margin:10px 0 16px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;max-width:500px;width:100%}
+button.action{background:#2563eb;color:#fff;border:none;padding:12px 18px;border-radius:10px;cursor:pointer;margin-top:6px}
+button.action:hover{background:#1d4ed8}
+.question{padding:16px;border:1px solid #e5e7eb;border-radius:12px;margin:14px 0}
+.option{display:block;margin:8px 0;padding:8px;border-radius:8px;cursor:pointer}
+.option:hover{background:#f3f4f6}
+.option.correct{background:#dcfce7;border:1px solid #16a34a}
+.option.wrong{background:#fee2e2;border:1px solid #dc2626}
+.muted{color:#666;font-size:14px}
+.hidden{display:none}
+.file-list{margin-top:10px}
+.file-item{display:flex;justify-content:space-between;align-items:center;border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin-bottom:8px}
+.file-name{font-size:14px}
+.import-box{margin-top:18px;padding:12px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;max-width:650px}
+.danger{background:#b91c1c;color:#fff;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+.danger:hover{background:#991b1b}
+.modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:999}
+.modal-backdrop.hidden{display:none}
+.modal{max-width:560px;width:100%;background:#fff;border-radius:14px;padding:18px;box-shadow:0 12px 30px rgba(0,0,0,.2)}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.exam-list{margin-top:12px}
+.exam-row{display:flex;align-items:center;justify-content:space-between;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;padding:10px 12px;border-radius:10px;margin-bottom:8px;gap:10px}
+.exam-name{font-size:14px}
+.score-ok{color:#15803d}
+.score-bad{color:#b91c1c}
+.session-item{border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;overflow:hidden}
+.session-header{display:flex;align-items:center;justify-content:space-between;background:#f8fafc;padding:12px;cursor:pointer;user-select:none}
+.session-header:hover{background:#e2e8f0}
+.session-toggle{width:20px;text-align:center;color:#0f172a}
+.session-date{font-weight:600;flex:1;margin-left:8px}
+.session-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.session-btn{font-size:12px;width:130px;height:32px;padding:0 10px;box-sizing:border-box;text-align:center;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.session-actions .session-btn{margin-top:0}
+.session-delete{background:#b91c1c;color:#fff;border:none;border-radius:8px;cursor:pointer}
+.session-delete:hover{background:#991b1b}
+.session-content{display:none;padding:12px;background:#fff}
+.session-content.expanded{display:block}
+.session-questions{max-height:calc(100vh - 200px);overflow-y:auto}
+@media (max-width: 900px){
+  .app{grid-template-columns:1fr}
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div class='app'>
+<aside class='sidebar'>
+  <h1 class='brand'>CompTIA Security</h1>
+  <button id='menuExamen' class='menu-btn active' onclick="mostrarVista('examen')">1. Empezar examen</button>
+  <button id='menuRevision' class='menu-btn' onclick="mostrarVista('revision')">2. Revisión examen</button>
+  <button id='menuCarga' class='menu-btn' onclick="mostrarVista('carga')">3. Cargar preguntas</button>
+</aside>
+
+<main class='panel'>
+  <section id='vistaExamen'>
+    <div id='panelInicioExamen'>
+      <h2>Practica para tu examen</h2>
+      <div id='listaExamenesInicio' class='exam-list'></div>
+    </div>
+    <div id='quiz'></div>
+    <button class='action hidden' id='btnFinalizar' onclick='finalizarExamen()'>Finalizar examen</button>
+    <button class='action hidden' id='btnNuevoExamen' onclick='volverAPrincipalExamen()'>Empieza un nuevo examen</button>
+    <div id='resultado'></div>
+  </section>
+
+  <section id='vistaRevision' class='hidden'>
+    <h2>Revisión examen</h2>
+    <p class='muted'>Aquí aparecerán todas las preguntas que has fallado en los exámenes realizados.</p>
+    <div id='listaRevision'></div>
+    <div id='panelRepeticion' class='hidden' style='margin-top:16px'>
+      <h3 id='tituloRepeticion'>Repetir preguntas</h3>
+      <div id='quizRepeticion'></div>
+      <button id='btnCorregirRepeticion' class='action' onclick='corregirRepeticion()'>Corregir repetición</button>
+      <button id='btnCerrarRepeticion' class='action' onclick='cerrarRepeticion()'>Cerrar repetición</button>
+      <div id='resultadoRepeticion'></div>
+    </div>
+  </section>
+
+  <section id='vistaCarga' class='hidden'>
+    <h2>Cargar preguntas</h2>
+    <p class='muted'>Sube archivos Excel con este orden de columnas: Pregunta, Opción A, Opción B, Opción C, Opción D, Letra correcta. La primera fila se ignora como cabecera.</p>
+    <input id='excelFile' type='file' accept='.xlsx,.xls' multiple>
+    <button class='action' onclick='cargarPreguntasExcel()'>Cargar preguntas</button>
+    <div class='import-box'>
+      <p class='muted' style='margin-top:0'>Importar fallos exportados desde otro dispositivo (.json).</p>
+      <input id='fallosFile' type='file' accept='.json' multiple>
+      <button class='action' onclick='importarFallosJSON()'>Importar preguntas falladas</button>
+      <div id='estadoImportacionFallos'></div>
+    </div>
+    <div id='estadoCarga'></div>
+    <div id='listaArchivos' class='file-list'></div>
+  </section>
+</main>
+</div>
+
+<div id='modalConfirmacion' class='modal-backdrop hidden'>
+  <div class='modal'>
+    <h3>Confirmar finalizacion</h3>
+    <p id='modalTexto'></p>
+    <div class='modal-actions'>
+      <button class='action' onclick='confirmarFinalizacion()'>Finalizar</button>
+      <button class='action' onclick='cerrarModal()'>Revisar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let bancoPreguntas=[];
+let examenIniciado=false;
+let archivosCargados=[];
+let idArchivo=1;
+let examenSeleccionadoId=null;
+let sesionesExamen=[];
+let preguntasRepeticion=[];
+let sesionRepeticionActiva=null;
+const STORAGE_KEY='examenesExcelGuardadosV1';
+const STORAGE_KEY_FALLOS='examenSesionesV1';
+
+function mostrarVista(vista){
+ const vistaIds=['vistaExamen','vistaRevision','vistaCarga'];
+ const menuIds=['menuExamen','menuRevision','menuCarga'];
+ vistaIds.forEach(id=>document.getElementById(id).classList.add('hidden'));
+ menuIds.forEach(id=>document.getElementById(id).classList.remove('active'));
+ const indice=['examen','revision','carga'].indexOf(vista);
+ if(indice!==-1){
+   document.getElementById(vistaIds[indice]).classList.remove('hidden');
+   document.getElementById(menuIds[indice]).classList.add('active');
+   if(vista==='revision') renderListaRevision();
+ }
+}
+
+function limpiarTexto(valor){
+ return String(valor ?? '').trim();
+}
+
+function normalizarCorrecta(valor){
+ const texto=limpiarTexto(valor).toUpperCase();
+ const letra=texto.replace(/[^A-D]/g,'').charAt(0);
+ return letra;
+}
+
+function nombreVisibleExamen(nombreArchivo){
+ return limpiarTexto(nombreArchivo).replace(/\.(xlsx|xls)$/i,'');
+}
+
+function barajarArray(lista){
+ const copia=[...lista];
+ for(let i=copia.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   const temp=copia[i];
+   copia[i]=copia[j];
+   copia[j]=temp;
+ }
+ return copia;
+}
+
+function preguntasParaIntento(preguntasBase){
+ const barajadas=barajarArray(preguntasBase);
+ const limite=barajadas.length>30 ? 30 : barajadas.length;
+ return barajadas.slice(0,limite);
+}
+
+function reconstruirBanco(){
+ bancoPreguntas=archivosCargados.flatMap(a=>a.preguntas);
+}
+
+function guardarArchivosEnLocal(){
+ localStorage.setItem(STORAGE_KEY,JSON.stringify(archivosCargados));
+}
+
+function formatearFecha(timestamp){
+ const fecha=new Date(timestamp);
+ const dia=String(fecha.getDate()).padStart(2,'0');
+ const mes=String(fecha.getMonth()+1).padStart(2,'0');
+ const año=fecha.getFullYear();
+ const horas=String(fecha.getHours()).padStart(2,'0');
+ const minutos=String(fecha.getMinutes()).padStart(2,'0');
+ return `Día ${dia}/${mes}/${año} - ${horas}:${minutos}`;
+}
+
+function soloTextoRespuesta(valor){
+ return String(valor||'').replace(/^(?:[A-D]\s*[\)\.\-:]\s*)+/i,'').trim();
+}
+
+function guardarSesionesEnLocal(){
+ localStorage.setItem(STORAGE_KEY_FALLOS,JSON.stringify(sesionesExamen));
+}
+
+function cargarSesionesDesdeLocal(){
+ try{
+   const raw=localStorage.getItem(STORAGE_KEY_FALLOS);
+   if(!raw){
+     sesionesExamen=[];
+     return;
+   }
+   const data=JSON.parse(raw);
+   if(Array.isArray(data)){
+     sesionesExamen=data;
+   }else{
+     sesionesExamen=[];
+   }
+ }catch(_){
+   sesionesExamen=[];
+ }
+}
+
+function cargarArchivosDesdeLocal(){
+ try{
+   const raw=localStorage.getItem(STORAGE_KEY);
+   if(!raw){
+     archivosCargados=[];
+     return;
+   }
+   const data=JSON.parse(raw);
+   if(!Array.isArray(data)){
+     archivosCargados=[];
+     return;
+   }
+   archivosCargados=data.filter(a=>a && typeof a.id==='number' && typeof a.nombre==='string' && Array.isArray(a.preguntas));
+   const maxId=archivosCargados.reduce((m,a)=>Math.max(m,a.id),0);
+   idArchivo=maxId+1;
+ }catch(_){
+   archivosCargados=[];
+ }
+}
+
+function resetExamenVisual(){
+ examenIniciado=false;
+ document.getElementById('btnFinalizar').classList.add('hidden');
+ document.getElementById('btnNuevoExamen').classList.add('hidden');
+ document.getElementById('panelInicioExamen').classList.remove('hidden');
+ document.getElementById('quiz').innerHTML='';
+ document.getElementById('resultado').innerHTML='';
+}
+
+function setVistaDuranteExamen(activo){
+ document.getElementById('panelInicioExamen').classList.toggle('hidden',activo);
+ document.getElementById('btnFinalizar').classList.toggle('hidden',!activo);
+}
+
+function renderListaArchivos(){
+ const contenedor=document.getElementById('listaArchivos');
+ if(archivosCargados.length===0){
+   contenedor.innerHTML='<p class="muted">No hay archivos cargados.</p>';
+   return;
+ }
+
+ contenedor.innerHTML=archivosCargados.map(a=>
+   '<div class="file-item"><span class="file-name">'+a.nombre+' ('+a.preguntas.length+' preguntas)</span><button class="danger" onclick="eliminarArchivo('+a.id+')">Eliminar</button></div>'
+ ).join('');
+}
+
+function renderListaExamenesInicio(){
+ const contenedor=document.getElementById('listaExamenesInicio');
+ if(archivosCargados.length===0){
+   contenedor.innerHTML='<p class="muted">No hay examenes cargados todavía.</p>';
+   return;
+ }
+ const ordenados=[...archivosCargados].sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'}));
+ contenedor.innerHTML=ordenados.map(a=>
+   '<div class="exam-row"><span class="exam-name">'+nombreVisibleExamen(a.nombre)+' (30 preguntas)</span><button class="action" onclick="iniciarExamenPorId('+a.id+')">Empezar examen ahora</button></div>'
+ ).join('');
+}
+
+function renderListaRevision(){
+ const contenedor=document.getElementById('listaRevision');
+ if(sesionesExamen.length===0){
+   contenedor.innerHTML='<p class="muted">No hay preguntas falladas todavía.</p>';
+   return;
+ }
+ contenedor.innerHTML=sesionesExamen.map((sesion,idx)=>{
+   const idSesion='sesion-'+idx;
+   const fechaFormato=formatearFecha(sesion.timestamp);
+   return '<div class="session-item">'+
+     '<div class="session-header" onclick="toggleSesion(&apos;'+idSesion+'&apos;)">'+
+       '<span class="session-toggle">▶</span>'+
+       '<span class="session-date">'+fechaFormato+' ('+sesion.fallos.length+' preguntas)</span>'+
+       '<div class="session-actions">'+
+         '<button class="action session-btn" onclick="iniciarRepeticionSesion('+idx+',event)">Repetir preguntas</button>'+
+         '<button class="action session-btn" onclick="exportarSesionPDF('+idx+',event)">Exportar PDF</button>'+
+         '<button class="action session-btn" onclick="exportarSesionFallosJSON('+idx+',event)">Exportar fallos</button>'+
+         '<button class="session-delete session-btn" onclick="eliminarSesion('+idx+',event)">Eliminar</button>'+
+       '</div>'+
+     '</div>'+
+     '<div id="'+idSesion+'" class="session-content">'+
+       '<div class="session-questions">'+
+         sesion.fallos.map((f,fidx)=>
+           '<div class="question"><strong>'+(fidx+1)+'. '+f.pregunta+'</strong>'+
+           '<div class="option" style="background:#dcfce7;border:1px solid #16a34a;margin:8px 0;padding:8px;border-radius:8px">'+soloTextoRespuesta(f.respuestaCorrecta)+'</div>'+
+           '</div>'
+         ).join('')+
+       '</div>'+
+     '</div>'+
+     '</div>';
+ }).join('');
+}
+
+function exportarSesionPDF(idx,event){
+ event.stopPropagation();
+ const sesion=sesionesExamen[idx];
+ if(!sesion) return;
+ const fecha=formatearFecha(sesion.timestamp);
+ const filas=sesion.fallos.map((f,i)=>
+   '<tr>'+
+   '<td style="padding:8px 4px;border-bottom:1px solid #e5e7eb;vertical-align:top">'+(i+1)+'</td>'+
+   '<td style="padding:8px 4px;border-bottom:1px solid #e5e7eb">'+f.pregunta+'</td>'+
+   '<td style="padding:8px 4px;border-bottom:1px solid #e5e7eb;color:#15803d">'+soloTextoRespuesta(f.respuestaCorrecta)+'</td>'+
+   '</tr>'
+ ).join('');
+ const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Revisión ${fecha}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#222}h1{font-size:18px;margin-bottom:4px}p.sub{color:#666;font-size:13px;margin-bottom:16px}table{width:100%;border-collapse:collapse}th{text-align:left;padding:8px 4px;border-bottom:2px solid #0f172a;font-size:13px}td{font-size:13px}@media print{button{display:none}}</style></head><body><h1>Revisión de examen — Preguntas falladas</h1><p class="sub">${fecha} · ${sesion.fallos.length} preguntas falladas</p><table><thead><tr><th>#</th><th>Pregunta</th><th>Respuesta correcta</th></tr></thead><tbody>${filas}</tbody></table><br><button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:14px">Imprimir / Guardar como PDF</button></body></html>`;
+ const ventana=window.open('','_blank','width=900,height=700');
+ if(!ventana){alert('Activa las ventanas emergentes para exportar el PDF.');return;}
+ ventana.document.write(html);
+ ventana.document.close();
+ ventana.focus();
+}
+
+function descargarJSON(nombreArchivo,data){
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob);
+ const enlace=document.createElement('a');
+ enlace.href=url;
+ enlace.download=nombreArchivo;
+ document.body.appendChild(enlace);
+ enlace.click();
+ enlace.remove();
+ URL.revokeObjectURL(url);
+}
+
+function exportarSesionFallosJSON(idx,event){
+ event.stopPropagation();
+ const sesion=sesionesExamen[idx];
+ if(!sesion) return;
+
+ const fecha=new Date(sesion.timestamp);
+ const sello=[
+   fecha.getFullYear(),
+   String(fecha.getMonth()+1).padStart(2,'0'),
+   String(fecha.getDate()).padStart(2,'0'),
+   String(fecha.getHours()).padStart(2,'0'),
+   String(fecha.getMinutes()).padStart(2,'0')
+ ].join('');
+
+ const payload={
+   version:1,
+   tipo:'compTIA-security-fallos',
+   exportadoEn:Date.now(),
+   sesiones:[
+     {
+       timestamp:sesion.timestamp,
+       fallos:sesion.fallos
+     }
+   ]
+ };
+
+ descargarJSON('fallos-examen-'+sello+'.json',payload);
+}
+
+function normalizarSesionImportada(sesion){
+ if(!sesion || typeof sesion.timestamp!=='number' || !Array.isArray(sesion.fallos)) return null;
+ const fallosValidos=sesion.fallos.filter(f=>
+   f &&
+   typeof f.pregunta==='string' &&
+   typeof f.respuestaUsuario==='string' &&
+   typeof f.respuestaCorrecta==='string'
+ );
+ if(fallosValidos.length===0) return null;
+ return {
+   timestamp:sesion.timestamp,
+   fallos:fallosValidos
+ };
+}
+
+function importarFallosJSON(){
+ const input=document.getElementById('fallosFile');
+ const estado=document.getElementById('estadoImportacionFallos');
+ const archivos=Array.from(input.files || []);
+
+ if(archivos.length===0){
+   estado.innerHTML='<p class="muted">Selecciona al menos un archivo JSON.</p>';
+   return;
+ }
+
+ let procesados=0;
+ let sesionesImportadas=0;
+ let sesionesDescartadas=0;
+
+ archivos.forEach(archivo=>{
+   const lector=new FileReader();
+   lector.onload=function(e){
+     try{
+       const texto=String(e.target.result || '');
+       const data=JSON.parse(texto);
+       const sesiones=Array.isArray(data?.sesiones) ? data.sesiones : [];
+       if(sesiones.length===0){
+         sesionesDescartadas++;
+       }else{
+         sesiones.forEach(s=>{
+           const normalizada=normalizarSesionImportada(s);
+           if(normalizada){
+             sesionesExamen.push(normalizada);
+             sesionesImportadas++;
+           }else{
+             sesionesDescartadas++;
+           }
+         });
+       }
+     }catch(_){
+       sesionesDescartadas++;
+     }finally{
+       procesados++;
+       if(procesados===archivos.length){
+         if(sesionesImportadas>0){
+           sesionesExamen.sort((a,b)=>b.timestamp-a.timestamp);
+           guardarSesionesEnLocal();
+           renderListaRevision();
+         }
+
+         input.value='';
+         if(sesionesImportadas===0){
+           estado.innerHTML='<p class="muted">No se importaron sesiones válidas.</p>';
+           return;
+         }
+         estado.innerHTML='<p class="muted">Sesiones importadas: '+sesionesImportadas+(sesionesDescartadas>0?' (descartadas: '+sesionesDescartadas+')':'')+'.</p>';
+       }
+     }
+   };
+   lector.readAsText(archivo);
+ });
+}
+
+function toggleSesion(id){
+ const elemento=document.getElementById(id);
+ if(elemento){
+   elemento.classList.toggle('expanded');
+   const header=elemento.previousElementSibling;
+   const toggle=header.querySelector('.session-toggle');
+   if(elemento.classList.contains('expanded')){
+     toggle.textContent='▼';
+   }else{
+     toggle.textContent='▶';
+   }
+ }
+}
+
+function eliminarSesion(idx,event){
+ event.stopPropagation();
+ if(confirm('¿Deseas eliminar esta sesión de examen y todos sus fallos?')){
+   if(sesionRepeticionActiva===idx) cerrarRepeticion();
+   sesionesExamen.splice(idx,1);
+   if(sesionRepeticionActiva!==null && sesionRepeticionActiva>idx) sesionRepeticionActiva--;
+   guardarSesionesEnLocal();
+   renderListaRevision();
+ }
+}
+
+function letraRespuesta(valor){
+ const match=String(valor||'').trim().match(/^([A-D])/i);
+ return match ? match[1].toUpperCase() : '';
+}
+
+function obtenerPreguntaDesdeFallo(fallo){
+ const letra=letraRespuesta(fallo.respuestaCorrecta);
+ for(const archivo of archivosCargados){
+   const encontrada=archivo.preguntas.find(p=>p.pregunta===fallo.pregunta && (!letra || p.correcta===letra));
+   if(encontrada){
+     return {
+       pregunta:encontrada.pregunta,
+       opciones:[...encontrada.opciones],
+       correcta:encontrada.correcta
+     };
+   }
+ }
+ return null;
+}
+
+function iniciarRepeticionSesion(idx,event){
+ event.stopPropagation();
+ const sesion=sesionesExamen[idx];
+ if(!sesion) return;
+
+ const preguntasDisponibles=sesion.fallos.map(obtenerPreguntaDesdeFallo).filter(Boolean);
+ if(preguntasDisponibles.length===0){
+   alert('No se pudieron reconstruir las preguntas de esta sesión. Verifica que el archivo de preguntas original siga cargado.');
+   return;
+ }
+
+ sesionRepeticionActiva=idx;
+ preguntasRepeticion=barajarArray(preguntasDisponibles);
+
+ const fechaTexto=formatearFecha(sesion.timestamp);
+ document.getElementById('tituloRepeticion').textContent='Repetir preguntas: '+fechaTexto;
+ document.getElementById('panelRepeticion').classList.remove('hidden');
+ document.getElementById('resultadoRepeticion').innerHTML='';
+ renderRepeticion();
+
+ if(preguntasDisponibles.length<sesion.fallos.length){
+   document.getElementById('resultadoRepeticion').innerHTML='<p class="muted">Se cargaron '+preguntasDisponibles.length+' de '+sesion.fallos.length+' preguntas (algunas no se encontraron en los archivos actuales).</p>';
+ }
+}
+
+function renderRepeticion(){
+ const quiz=document.getElementById('quizRepeticion');
+ quiz.innerHTML='';
+
+ preguntasRepeticion.forEach((p,i)=>{
+   const div=document.createElement('div');
+   div.className='question';
+   div.innerHTML='<strong>'+(i+1)+'. '+p.pregunta+'</strong>';
+   ['A','B','C','D'].forEach((letra,idx)=>{
+     const label=document.createElement('label');
+     label.className='option';
+     label.innerHTML=`<input type='radio' name='rq${i}' value='${letra}'> ${p.opciones[idx]}`;
+     div.appendChild(label);
+   });
+   quiz.appendChild(div);
+ });
+}
+
+function corregirRepeticion(){
+ if(preguntasRepeticion.length===0){
+   document.getElementById('resultadoRepeticion').innerHTML='<p class="muted">No hay preguntas para corregir.</p>';
+   return;
+ }
+
+ let aciertos=0;
+ preguntasRepeticion.forEach((p,i)=>{
+   const opcionesInputs=document.querySelectorAll(`input[name='rq${i}']`);
+   opcionesInputs.forEach(op=>op.parentElement.classList.remove('correct','wrong'));
+
+   const sel=document.querySelector(`input[name='rq${i}']:checked`);
+   const correctaInput=document.querySelector(`input[name='rq${i}'][value='${p.correcta}']`);
+
+   if(sel && sel.value===p.correcta){
+     aciertos++;
+     sel.parentElement.classList.add('correct');
+   }else{
+     if(sel) sel.parentElement.classList.add('wrong');
+     if(correctaInput) correctaInput.parentElement.classList.add('correct');
+   }
+ });
+
+ const total=preguntasRepeticion.length;
+ const porcentaje=(aciertos/total)*100;
+ const aprobado=porcentaje>=70;
+ const claseResultado=aprobado?'score-ok':'score-bad';
+ document.getElementById('resultadoRepeticion').innerHTML='<h3>Resultado repetición: '+aciertos+' / '+total+' (<span class="'+claseResultado+'">'+porcentaje.toFixed(1)+'%</span>)</h3><p class="muted">Esta práctica no modifica el historial de fallos. Puedes repetirla tantas veces como quieras.</p>';
+}
+
+function cerrarRepeticion(){
+ preguntasRepeticion=[];
+ sesionRepeticionActiva=null;
+ document.getElementById('panelRepeticion').classList.add('hidden');
+ document.getElementById('quizRepeticion').innerHTML='';
+ document.getElementById('resultadoRepeticion').innerHTML='';
+}
+
+function eliminarArchivo(id){
+ archivosCargados=archivosCargados.filter(a=>a.id!==id);
+ if(examenSeleccionadoId===id) examenSeleccionadoId=null;
+ guardarArchivosEnLocal();
+ reconstruirBanco();
+ resetExamenVisual();
+ renderListaArchivos();
+ renderListaExamenesInicio();
+ document.getElementById('estadoCarga').innerHTML='<p class="muted">Archivo eliminado correctamente.</p>';
+}
+
+function cargarPreguntasExcel(){
+ const archivos=Array.from(document.getElementById('excelFile').files || []);
+ const estado=document.getElementById('estadoCarga');
+
+ if(archivos.length===0){
+   estado.innerHTML='<p class="muted">Selecciona al menos un archivo Excel.</p>';
+   return;
+ }
+
+ if(typeof XLSX==='undefined'){
+   estado.innerHTML='<p class="muted">No se pudo cargar la librería para leer Excel.</p>';
+   return;
+ }
+
+ let procesados=0;
+ let totalPreguntasAgregadas=0;
+ let totalDescartadas=0;
+
+ archivos.forEach(archivo=>{
+   const lector=new FileReader();
+   lector.onload=function(e){
+     try{
+       const data=new Uint8Array(e.target.result);
+       const workbook=XLSX.read(data,{type:'array'});
+       const nombreHoja=workbook.SheetNames[0];
+       const hoja=workbook.Sheets[nombreHoja];
+       const filas=XLSX.utils.sheet_to_json(hoja,{header:1,defval:''});
+
+       const nuevasPreguntas=[];
+       let descartadas=0;
+
+       filas.forEach((fila,indice)=>{
+         if(indice===0) return;
+
+         const pregunta=limpiarTexto(fila[0]);
+         const a=limpiarTexto(fila[1]);
+         const b=limpiarTexto(fila[2]);
+         const c=limpiarTexto(fila[3]);
+         const d=limpiarTexto(fila[4]);
+         const correcta=normalizarCorrecta(fila[5]);
+
+         const filaVacia=!pregunta && !a && !b && !c && !d && !fila[5];
+         if(filaVacia) return;
+
+         if(!pregunta || !a || !b || !c || !d || !['A','B','C','D'].includes(correcta)){
+           descartadas++;
+           return;
+         }
+
+         nuevasPreguntas.push({
+           pregunta,
+           opciones:[
+             'A) '+a,
+             'B) '+b,
+             'C) '+c,
+             'D) '+d
+           ],
+           correcta
+         });
+       });
+
+       if(nuevasPreguntas.length>0){
+         archivosCargados.push({id:idArchivo++,nombre:archivo.name,preguntas:nuevasPreguntas});
+         totalPreguntasAgregadas+=nuevasPreguntas.length;
+       }
+       totalDescartadas+=descartadas;
+     }catch(error){
+       totalDescartadas++;
+     }finally{
+       procesados++;
+       if(procesados===archivos.length){
+         guardarArchivosEnLocal();
+         reconstruirBanco();
+         resetExamenVisual();
+         renderListaArchivos();
+         renderListaExamenesInicio();
+         document.getElementById('excelFile').value='';
+         if(totalPreguntasAgregadas===0){
+           estado.innerHTML='<p class="muted">No se detectaron preguntas válidas en los archivos seleccionados.</p>';
+           return;
+         }
+         estado.innerHTML='<p class="muted">Archivos cargados: '+archivosCargados.length+'. Preguntas disponibles: '+bancoPreguntas.length+(totalDescartadas>0?' (filas descartadas: '+totalDescartadas+')':'')+'.</p>';
+       }
+     }
+   };
+   lector.readAsArrayBuffer(archivo);
+ });
+}
+
+function iniciarExamenPorId(id){
+ const archivo=archivosCargados.find(a=>a.id===Number(id));
+
+ if(!archivo){
+   document.getElementById('resultado').innerHTML='<p class="muted">No se pudo iniciar el examen seleccionado.</p>';
+   return;
+ }
+
+ examenSeleccionadoId=Number(id);
+ const seleccionadas=preguntasParaIntento(archivo.preguntas);
+ bancoPreguntas=seleccionadas.map(p=>({
+   pregunta:p.pregunta,
+   opciones:[...p.opciones],
+   correcta:p.correcta
+ }));
+
+ examenIniciado=true;
+ document.getElementById('btnNuevoExamen').classList.add('hidden');
+ setVistaDuranteExamen(true);
+ document.getElementById('resultado').innerHTML='<p class="muted">Examen en curso: '+archivo.nombre+'. Responde y pulsa "Finalizar examen".</p>';
+ render();
+}
+
+function render(){
+ const quiz=document.getElementById('quiz'); quiz.innerHTML='';
+ bancoPreguntas.forEach((p,i)=>{
+   const div=document.createElement('div'); div.className='question';
+   div.innerHTML='<strong>'+(i+1)+'. '+p.pregunta+'</strong>';
+   ['A','B','C','D'].forEach((letra,idx)=>{
+     const label=document.createElement('label'); label.className='option';
+     label.innerHTML=`<input type='radio' name='q${i}' value='${letra}'> ${p.opciones[idx]}`;
+     div.appendChild(label);
+   });
+   quiz.appendChild(div);
+ });
+}
+
+function textoOpcionPorLetra(pregunta,letra){
+ const idx={A:0,B:1,C:2,D:3}[letra];
+ if(idx===undefined) return letra;
+ return pregunta.opciones[idx] || letra;
+}
+
+function finalizarExamen(){
+ if(!examenIniciado){
+   document.getElementById('resultado').innerHTML='<p class="muted">Debes empezar el examen antes de finalizar.</p>';
+   return;
+ }
+
+ let sinResponder=0;
+ bancoPreguntas.forEach((_,i)=>{
+   const sel=document.querySelector(`input[name='q${i}']:checked`);
+   if(!sel) sinResponder++;
+ });
+
+ const modalTexto=document.getElementById('modalTexto');
+ if(sinResponder>0){
+   modalTexto.textContent='Seguro que quieres finalizar el examen? An quedan preguntas por responder. ¿Estas seguro?';
+ }else{
+   modalTexto.textContent='Va a proceder a finalizar el examen, ¿estás seguro?';
+ }
+ document.getElementById('modalConfirmacion').classList.remove('hidden');
+}
+
+function cerrarModal(){
+ document.getElementById('modalConfirmacion').classList.add('hidden');
+}
+
+function confirmarFinalizacion(){
+ cerrarModal();
+
+ let aciertos=0;
+ const nuevosFallos=[];
+ bancoPreguntas.forEach((p,i)=>{
+   const opcionesInputs=document.querySelectorAll(`input[name='q${i}']`);
+   opcionesInputs.forEach(op=>op.parentElement.classList.remove('correct','wrong'));
+   const sel=document.querySelector(`input[name='q${i}']:checked`);
+   const correctaInput=document.querySelector(`input[name='q${i}'][value='${p.correcta}']`);
+
+   if(sel && sel.value===p.correcta){
+     aciertos++;
+     sel.parentElement.classList.add('correct');
+   }else{
+     if(sel) sel.parentElement.classList.add('wrong');
+     if(correctaInput) correctaInput.parentElement.classList.add('correct');
+     const respuestaUsuario=sel ? sel.value : '(No respondida)';
+     nuevosFallos.push({
+       pregunta:p.pregunta,
+       respuestaUsuario:respuestaUsuario+' - '+textoOpcionPorLetra(p,respuestaUsuario),
+       respuestaCorrecta:p.correcta+' - '+textoOpcionPorLetra(p,p.correcta)
+     });
+   }
+ });
+
+ if(nuevosFallos.length>0){
+   sesionesExamen.push({
+     timestamp:Date.now(),
+     fallos:nuevosFallos
+   });
+   guardarSesionesEnLocal();
+ }
+
+ const total=bancoPreguntas.length;
+ const porcentaje=(aciertos/total)*100;
+ const aprobado=porcentaje>=70;
+ const claseResultado=aprobado?'score-ok':'score-bad';
+
+ setVistaDuranteExamen(false);
+ document.getElementById('btnNuevoExamen').classList.remove('hidden');
+ examenIniciado=false;
+ document.getElementById('resultado').innerHTML='<h3>Resultado: '+aciertos+' / '+total+' (<span class="'+claseResultado+'">'+porcentaje.toFixed(1)+'%</span>)</h3><p><strong class="'+claseResultado+'">'+(aprobado?'APROBADO':'SUSPENSO')+'</strong> - Necesitas al menos 70% para aprobar.</p>';
+}
+
+function volverAPrincipalExamen(){
+ document.getElementById('quiz').innerHTML='';
+ document.getElementById('resultado').innerHTML='';
+ document.getElementById('btnNuevoExamen').classList.add('hidden');
+ setVistaDuranteExamen(false);
+ renderListaExamenesInicio();
+}
+
+mostrarVista('examen');
+cargarArchivosDesdeLocal();
+cargarSesionesDesdeLocal();
+reconstruirBanco();
+renderListaArchivos();
+renderListaExamenesInicio();
+</script>
+</body>
+</html>
